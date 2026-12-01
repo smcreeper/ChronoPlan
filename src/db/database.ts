@@ -15,6 +15,7 @@ import {
   ActivityNode,
   AppMeta,
   AppSettings,
+  CompletionStage,
   ExportBundle,
   ProgressLog,
   Project,
@@ -317,6 +318,7 @@ export async function seedSampleData(): Promise<void> {
       originalEndDate: addDaysToLocalDate(today, -6),
       priority: 'P3',
       status: 'completed',
+      completionStage: 'finished',
       progress: 100,
       tags: ['视觉', '规范'],
       notes: '已归档色板方案。',
@@ -473,6 +475,7 @@ export interface CreateTaskInput {
   plannedEndDate?: string | null;
   priority?: TaskPriority;
   status?: TaskStatus;
+  completionStage?: CompletionStage | null;
   progress?: number;
   tags?: string[];
   notes?: string;
@@ -483,10 +486,12 @@ export async function createTask(input: CreateTaskInput): Promise<Task> {
   const status: TaskStatus = input.status ?? 'not_started';
   let progress = typeof input.progress === 'number' ? Math.max(0, Math.min(100, Math.round(input.progress))) : 0;
   let completedAt: string | null = null;
+  let completionStage: CompletionStage | null = null;
 
   if (status === 'completed') {
     progress = 100;
     completedAt = now;
+    completionStage = input.completionStage ?? 'pending_shipment';
   } else if (status === 'not_started' && input.progress === undefined) {
     progress = 0;
   }
@@ -505,6 +510,7 @@ export async function createTask(input: CreateTaskInput): Promise<Task> {
     originalEndDate: end,
     priority: input.priority ?? 'P4',
     status,
+    completionStage,
     progress,
     tags: (input.tags ?? []).map((t) => t.trim().slice(0, 40)).filter(Boolean).slice(0, 20),
     notes: (input.notes ?? '').trim().slice(0, 4000),
@@ -518,8 +524,11 @@ export async function createTask(input: CreateTaskInput): Promise<Task> {
       ? {
           id: createId('act'),
           taskId: task.id,
-          title: '任务完成',
-          description: '创建时直接标记为已完成',
+          title: completionStage === 'finished' ? '任务完成（已结束）' : '任务完成（待发货）',
+          description:
+            completionStage === 'finished'
+              ? '创建时直接标记为已完成并结束'
+              : '创建时直接标记为已完成，进入待发货节点',
           eventAt: now,
           createdAt: now,
           updatedAt: now,
@@ -605,6 +614,17 @@ export async function updateTask(
     nextStatus = 'in_progress';
   }
 
+  let nextCompletionStage: CompletionStage | null = null;
+  if (nextStatus === 'completed') {
+    if (existing.status !== 'completed') {
+      nextCompletionStage = patch.completionStage ?? 'pending_shipment';
+    } else if (patch.completionStage !== undefined) {
+      nextCompletionStage = patch.completionStage ?? 'pending_shipment';
+    } else {
+      nextCompletionStage = existing.completionStage ?? 'pending_shipment';
+    }
+  }
+
   const datesChanged = nextStart !== existing.plannedStartDate || nextEnd !== existing.plannedEndDate;
   const hadPreviousDates = existing.plannedStartDate !== null || existing.plannedEndDate !== null;
 
@@ -624,6 +644,7 @@ export async function updateTask(
     originalStartDate,
     originalEndDate,
     status: nextStatus,
+    completionStage: nextCompletionStage,
     progress: nextProgress,
     completedAt: nextCompletedAt,
     updatedAt: now,
@@ -660,8 +681,11 @@ export async function updateTask(
         const node: ActivityNode = {
           id: createId('act'),
           taskId,
-          title: '任务完成',
-          description: '任务状态变更为已完成，进度 100%',
+          title: nextCompletionStage === 'finished' ? '任务完成（已结束）' : '任务完成（待发货）',
+          description:
+            nextCompletionStage === 'finished'
+              ? '任务状态变更为已完成并结束，进度 100%'
+              : '任务状态变更为已完成，进入待发货节点，进度 100%',
           eventAt: now,
           createdAt: now,
           updatedAt: now,
@@ -713,15 +737,19 @@ export async function updateTask(
         updateFields.originalStartDate = updated.originalStartDate;
         updateFields.originalEndDate = updated.originalEndDate;
         updateFields.status = updated.status;
+        updateFields.completionStage = updated.completionStage ?? null;
         updateFields.progress = updated.progress;
         updateFields.completedAt = updated.completedAt;
       } else if (nextStatus !== 'completed') {
         // Action 2: Reopen completed task
         updateFields.status = updated.status;
+        updateFields.completionStage = null;
         updateFields.progress = updated.progress;
         updateFields.completedAt = updated.completedAt;
+      } else if (patch.completionStage !== undefined) {
+        // Action 3: Update completionStage on completed task
+        updateFields.completionStage = updated.completionStage ?? 'pending_shipment';
       }
-      // Action 3 (completed -> completed metadata edit) keeps status/progress/completedAt untouched
 
       batch.update(taskRef, updateFields);
 
@@ -750,9 +778,72 @@ export async function toggleCompleteTask(taskId: string): Promise<Task | undefin
   const existing = await db.tasks.get(taskId);
   if (!existing) return undefined;
   if (existing.status === 'completed') {
-    return updateTask(taskId, { status: 'in_progress', progress: 90, completedAt: null });
+    return updateTask(taskId, { status: 'in_progress', progress: 90, completedAt: null, completionStage: null });
   }
-  return updateTask(taskId, { status: 'completed', progress: 100 });
+  return updateTask(taskId, { status: 'completed', progress: 100, completionStage: 'pending_shipment' });
+}
+
+export async function confirmTaskReceived(taskId: string): Promise<Task | undefined> {
+  const existing = await db.tasks.get(taskId);
+  if (!existing) return undefined;
+
+  const now = new Date().toISOString();
+  const updated: Task = {
+    ...existing,
+    status: 'completed',
+    progress: 100,
+    completedAt: existing.completedAt ?? now,
+    completionStage: 'finished',
+    updatedAt: now,
+  };
+
+  const receivedNode: ActivityNode = {
+    id: createId('act'),
+    taskId,
+    title: '确认已收货 · 已结束',
+    description: '待发货任务已确认收货，节点流转为已结束',
+    eventAt: now,
+    createdAt: now,
+    updatedAt: now,
+    systemType: 'received',
+  };
+
+  await db.transaction('rw', [db.tasks, db.activityNodes], async () => {
+    await db.tasks.put(updated);
+    await db.activityNodes.add(receivedNode);
+  });
+
+  if (activeCloudUid) {
+    const uid = activeCloudUid;
+    const base = `users/${uid}`;
+    try {
+      const batch = writeBatch(firestoreDb);
+      const taskRef = doc(firestoreDb, `${base}/tasks`, taskId);
+      if (existing.status !== 'completed') {
+        batch.update(taskRef, {
+          status: 'completed',
+          completionStage: 'finished',
+          progress: 100,
+          completedAt: updated.completedAt,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        batch.update(taskRef, {
+          completionStage: 'finished',
+          updatedAt: serverTimestamp(),
+        });
+      }
+      batch.set(
+        doc(firestoreDb, `${base}/activityNodes`, receivedNode.id),
+        toFirestoreActivityNodePayload(receivedNode, uid, true)
+      );
+      await batch.commit();
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `${base}/tasks/${taskId}`);
+    }
+  }
+
+  return updated;
 }
 
 export async function deferTaskDeadline(
@@ -833,12 +924,13 @@ export async function logTaskProgress(
 
   if (clamped === 100 && autoCompleteIf100 && task.status !== 'completed') {
     patch.status = 'completed';
+    patch.completionStage = 'pending_shipment';
     patch.completedAt = now;
     completionNode = {
       id: createId('act'),
       taskId,
-      title: '任务完成',
-      description: note.trim() ? `进度达到 100%：${note.trim()}` : '进度达到 100%，任务自动完成',
+      title: '任务完成（待发货）',
+      description: note.trim() ? `进度达到 100%：${note.trim()}` : '进度达到 100%，任务自动完成并进入待发货',
       eventAt: now,
       createdAt: now,
       updatedAt: now,
@@ -871,6 +963,7 @@ export async function logTaskProgress(
           updatedAt: serverTimestamp(),
         };
         if (patch.status) taskUpdate.status = patch.status;
+        if (patch.completionStage !== undefined) taskUpdate.completionStage = patch.completionStage;
         if (patch.completedAt) taskUpdate.completedAt = patch.completedAt;
         batch.update(doc(firestoreDb, `${base}/tasks`, taskId), taskUpdate);
       }

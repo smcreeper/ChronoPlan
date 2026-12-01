@@ -1,5 +1,5 @@
 import { Project, Task, TaskFilterState } from '../types/models';
-import { PRIORITY_META, STATUS_OPTIONS } from './constants';
+import { getTaskCompletionStage, PRIORITY_META, STATUS_OPTIONS } from './constants';
 import { isTaskOverdue, isTaskUnscheduled, toLocalDateString } from './dateUtils';
 
 export const DEFAULT_FILTERS: TaskFilterState = {
@@ -49,6 +49,18 @@ export function filterTasks(
 
     if (filters.completedFilter === 'completed' && task.status !== 'completed') return false;
     if (filters.completedFilter === 'active' && task.status === 'completed') return false;
+    if (
+      filters.completedFilter === 'pending_shipment' &&
+      getTaskCompletionStage(task) !== 'pending_shipment'
+    ) {
+      return false;
+    }
+    if (
+      filters.completedFilter === 'finished' &&
+      getTaskCompletionStage(task) !== 'finished'
+    ) {
+      return false;
+    }
 
     if (filters.dateFrom) {
       const target = task.plannedEndDate || task.plannedStartDate;

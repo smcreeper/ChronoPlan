@@ -1,8 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { ChevronDown, ChevronUp, X, AlertCircle } from 'lucide-react';
 import { createTask, updateTask } from '../../db/database';
-import { Project, Task, TaskPriority, TaskStatus } from '../../types/models';
-import { PRIORITY_META, PRIORITY_OPTIONS, STATUS_META, STATUS_OPTIONS } from '../../utils/constants';
+import { CompletionStage, Project, Task, TaskPriority, TaskStatus } from '../../types/models';
+import {
+  COMPLETION_STAGE_META,
+  COMPLETION_STAGE_OPTIONS,
+  PRIORITY_META,
+  PRIORITY_OPTIONS,
+  STATUS_META,
+  STATUS_OPTIONS,
+} from '../../utils/constants';
 import { addDaysToLocalDate, diffLocalDays, toLocalDateString } from '../../utils/dateUtils';
 
 interface TaskFormModalProps {
@@ -35,6 +42,7 @@ export const TaskFormModal: React.FC<TaskFormModalProps> = ({
   const [plannedEndDate, setPlannedEndDate] = useState('');
   const [priority, setPriority] = useState<TaskPriority>('P4');
   const [status, setStatus] = useState<TaskStatus>('not_started');
+  const [completionStage, setCompletionStage] = useState<CompletionStage>('pending_shipment');
   const [progress, setProgress] = useState<number>(0);
   const [tagsInput, setTagsInput] = useState('');
   const [notes, setNotes] = useState('');
@@ -53,6 +61,7 @@ export const TaskFormModal: React.FC<TaskFormModalProps> = ({
       setPlannedEndDate(task.plannedEndDate ?? '');
       setPriority(task.priority);
       setStatus(task.status);
+      setCompletionStage(task.completionStage === 'finished' ? 'finished' : 'pending_shipment');
       setProgress(task.progress);
       setTagsInput(task.tags.join(', '));
       setNotes(task.notes);
@@ -67,6 +76,7 @@ export const TaskFormModal: React.FC<TaskFormModalProps> = ({
       setPlannedEndDate(defaultEndDate || addDaysToLocalDate(start, 7));
       setPriority('P4');
       setStatus('not_started');
+      setCompletionStage('pending_shipment');
       setProgress(0);
       setTagsInput('');
       setNotes('');
@@ -141,6 +151,7 @@ export const TaskFormModal: React.FC<TaskFormModalProps> = ({
             plannedEndDate: plannedEndDate || null,
             priority,
             status,
+            completionStage: status === 'completed' ? completionStage : null,
             progress,
             tags,
             notes,
@@ -156,6 +167,7 @@ export const TaskFormModal: React.FC<TaskFormModalProps> = ({
           plannedEndDate: plannedEndDate || null,
           priority,
           status,
+          completionStage: status === 'completed' ? completionStage : null,
           progress,
           tags,
           notes,
@@ -342,6 +354,34 @@ export const TaskFormModal: React.FC<TaskFormModalProps> = ({
               </select>
             </div>
           </div>
+
+          {status === 'completed' && (
+            <div>
+              <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5">
+                已完成节点（待发货 / 已结束）
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                {COMPLETION_STAGE_OPTIONS.map((stage) => {
+                  const meta = COMPLETION_STAGE_META[stage];
+                  const active = completionStage === stage;
+                  return (
+                    <button
+                      key={stage}
+                      type="button"
+                      onClick={() => setCompletionStage(stage)}
+                      className={`min-h-[40px] rounded-xl border text-xs font-medium transition-colors ${
+                        active
+                          ? `${meta.bgClass} ${meta.textClass} ${meta.borderClass} ring-2 ring-offset-1 ring-blue-500/30 dark:ring-offset-slate-900`
+                          : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      {meta.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {/* Collapsible Advanced Fields */}
           <button

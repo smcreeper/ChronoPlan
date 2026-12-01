@@ -8,12 +8,14 @@ import {
   Cloud,
   FolderKanban,
   LogIn,
+  Package,
+  PackageCheck,
   Plus,
   TrendingUp,
   Activity,
   ChevronRight,
 } from 'lucide-react';
-import { createTask, toggleCompleteTask } from '../../db/database';
+import { confirmTaskReceived, createTask, toggleCompleteTask } from '../../db/database';
 import {
   ActivityNode,
   AppSettings,
@@ -21,7 +23,7 @@ import {
   Project,
   Task,
 } from '../../types/models';
-import { PRIORITY_META } from '../../utils/constants';
+import { getTaskCompletionStage, PRIORITY_META } from '../../utils/constants';
 import {
   addDaysToLocalDate,
   diffLocalDays,
@@ -32,6 +34,7 @@ import {
   toLocalDateString,
 } from '../../utils/dateUtils';
 import { DdlBadge, PriorityLabel, ProjectLabel } from '../common/Badges';
+import { ConfirmDialog } from '../common/ConfirmDialog';
 
 interface DashboardViewProps {
   tasks: Task[];
@@ -62,6 +65,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 }) => {
   const [quickTitle, setQuickTitle] = useState('');
   const [addingQuick, setAddingQuick] = useState(false);
+  const [receiveTarget, setReceiveTarget] = useState<Task | null>(null);
 
   const todayStr = toLocalDateString();
   const nowDate = new Date();
@@ -168,6 +172,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
     return items.sort((a, b) => b.at.localeCompare(a.at));
   }, [activityNodes, progressLogs, todayStr, taskMap]);
+
+  const pendingShipmentTasks = useMemo(
+    () =>
+      tasks
+        .filter((t) => getTaskCompletionStage(t) === 'pending_shipment')
+        .sort((a, b) => (b.completedAt ?? b.updatedAt).localeCompare(a.completedAt ?? a.updatedAt)),
+    [tasks]
+  );
 
   const activeProjects = useMemo(
     () => projects.filter((p) => p.status !== 'archived'),
@@ -344,6 +356,66 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     onToggleComplete={() => toggleCompleteTask(task.id)}
                   />
                 ))}
+              </div>
+            </section>
+          )}
+
+          {/* Pending Shipment Confirmation */}
+          {pendingShipmentTasks.length > 0 && (
+            <section className="rounded-2xl bg-white dark:bg-slate-900 border border-amber-200/80 dark:border-amber-900/60 overflow-hidden">
+              <div className="flex items-center justify-between px-4 py-3 border-b border-amber-100 dark:border-amber-900/40 bg-amber-50/50 dark:bg-amber-950/20">
+                <div className="flex items-center gap-2 text-sm font-semibold text-amber-800 dark:text-amber-300">
+                  <Package className="w-4 h-4 shrink-0" />
+                  <span>待发货待确认 ({pendingShipmentTasks.length})</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onNavigateProjects()}
+                  className="text-xs text-amber-700 dark:text-amber-300 hover:underline"
+                >
+                  前往项目区
+                </button>
+              </div>
+              <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                {pendingShipmentTasks.slice(0, 6).map((task) => {
+                  const proj = task.projectId ? projectMap.get(task.projectId) : undefined;
+                  return (
+                    <div
+                      key={`dash-ship-${task.id}`}
+                      className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => onSelectTask(task.id)}
+                        className="flex-1 min-w-0 text-left"
+                      >
+                        <div className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate">
+                          {task.title}
+                        </div>
+                        <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                          {proj ? (
+                            <ProjectLabel project={proj} />
+                          ) : (
+                            <span className="text-slate-400">未归类项目</span>
+                          )}
+                          {task.completedAt && (
+                            <span className="font-mono-num">
+                              完成于 {formatTimestamp(task.completedAt, settings)}
+                            </span>
+                          )}
+                        </div>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setReceiveTarget(task)}
+                        className="inline-flex items-center gap-1 min-h-[34px] px-2.5 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-medium hover:bg-emerald-700 shrink-0 whitespace-nowrap"
+                      >
+                        <PackageCheck className="w-3.5 h-3.5" />
+                        <span>确认已收货</span>
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
             </section>
           )}
@@ -529,6 +601,22 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </section>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={!!receiveTarget}
+        title="确认已收货并结束任务？"
+        description={
+          receiveTarget
+            ? `二次确认：确认「${receiveTarget.title}」已收货后，将从「待发货」节点流转为「已结束」。`
+            : ''
+        }
+        confirmLabel="确认已收货"
+        onConfirm={async () => {
+          if (receiveTarget) await confirmTaskReceived(receiveTarget.id);
+          setReceiveTarget(null);
+        }}
+        onCancel={() => setReceiveTarget(null)}
+      />
     </div>
   );
 };

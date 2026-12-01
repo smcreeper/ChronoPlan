@@ -4,12 +4,14 @@ import {
   Check,
   Filter,
   Inbox,
+  PackageCheck,
   Plus,
   RotateCcw,
   Search,
   Trash2,
 } from 'lucide-react';
 import {
+  confirmTaskReceived,
   createTask,
   deleteTask,
   toggleCompleteTask,
@@ -24,6 +26,7 @@ import {
   TaskStatus,
 } from '../../types/models';
 import {
+  getTaskCompletionStage,
   PRIORITY_META,
   PRIORITY_OPTIONS,
   STATUS_META,
@@ -42,7 +45,7 @@ import {
   sortTasks,
   TaskSortField,
 } from '../../utils/taskFilters';
-import { DdlBadge, ProjectLabel } from '../common/Badges';
+import { CompletionStageBadge, DdlBadge, ProjectLabel } from '../common/Badges';
 import { ConfirmDialog } from '../common/ConfirmDialog';
 import { DeferModal } from './DeferModal';
 
@@ -73,6 +76,7 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
   const [sortBy, setSortBy] = useState<TaskSortField>('ddl');
   const [deferTarget, setDeferTarget] = useState<Task | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Task | null>(null);
+  const [receiveTarget, setReceiveTarget] = useState<Task | null>(null);
   const [progressEditId, setProgressEditId] = useState<string | null>(null);
 
   const todayStr = toLocalDateString();
@@ -102,8 +106,19 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
     const map = new Map<string, { title: string; items: Task[] }>();
 
     if (groupBy === 'status') {
-      STATUS_OPTIONS.forEach((st) => map.set(st, { title: STATUS_META[st].label, items: [] }));
-      filteredAndSorted.forEach((t) => map.get(t.status)?.items.push(t));
+      STATUS_OPTIONS.filter((st) => st !== 'completed').forEach((st) =>
+        map.set(st, { title: STATUS_META[st].label, items: [] })
+      );
+      map.set('completed_pending', { title: '已完成 · 待发货', items: [] });
+      map.set('completed_finished', { title: '已完成 · 已结束', items: [] });
+      filteredAndSorted.forEach((t) => {
+        if (t.status === 'completed') {
+          const stage = getTaskCompletionStage(t);
+          map.get(stage === 'finished' ? 'completed_finished' : 'completed_pending')?.items.push(t);
+        } else {
+          map.get(t.status)?.items.push(t);
+        }
+      });
     } else if (groupBy === 'priority') {
       PRIORITY_OPTIONS.forEach((p) =>
         map.set(p, { title: `${p} · ${PRIORITY_META[p].label}`, items: [] })
@@ -338,7 +353,9 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
             >
               <option value="all">完成状态：全部</option>
               <option value="active">仅未完成</option>
-              <option value="completed">仅已完成</option>
+              <option value="completed">全部已完成</option>
+              <option value="pending_shipment">已完成 · 待发货</option>
+              <option value="finished">已完成 · 已结束</option>
             </select>
           </div>
 
@@ -508,6 +525,8 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
                           ))}
                         </select>
 
+                        <CompletionStageBadge stage={getTaskCompletionStage(task)} />
+
                         <select
                           value={task.priority}
                           onChange={(e) =>
@@ -541,6 +560,17 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
                           <CalendarClock className="w-3 h-3" />
                           <span>延期</span>
                         </button>
+
+                        {getTaskCompletionStage(task) === 'pending_shipment' && (
+                          <button
+                            type="button"
+                            onClick={() => setReceiveTarget(task)}
+                            className="min-h-[32px] px-2.5 rounded-lg bg-emerald-600 text-white text-[11px] font-medium hover:bg-emerald-700 inline-flex items-center gap-1"
+                          >
+                            <PackageCheck className="w-3 h-3" />
+                            <span>确认已收货</span>
+                          </button>
+                        )}
 
                         <button
                           type="button"
@@ -640,6 +670,22 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
           setDeleteTarget(null);
         }}
         onCancel={() => setDeleteTarget(null)}
+      />
+
+      <ConfirmDialog
+        open={!!receiveTarget}
+        title="确认已收货并结束任务？"
+        description={
+          receiveTarget
+            ? `二次确认：确认「${receiveTarget.title}」已收货后，将从「待发货」节点流转为「已结束」。`
+            : ''
+        }
+        confirmLabel="确认已收货"
+        onConfirm={async () => {
+          if (receiveTarget) await confirmTaskReceived(receiveTarget.id);
+          setReceiveTarget(null);
+        }}
+        onCancel={() => setReceiveTarget(null)}
       />
     </div>
   );

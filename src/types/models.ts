@@ -2,6 +2,8 @@ export type TaskPriority = 'P1' | 'P2' | 'P3' | 'P4';
 
 export type TaskStatus = 'not_started' | 'in_progress' | 'paused' | 'completed';
 
+export type CompletionStage = 'pending_shipment' | 'finished';
+
 export type ProjectStatus = 'active' | 'completed' | 'paused' | 'archived';
 
 export type TimelineScale = 'day' | 'week' | 'month' | 'quarter' | 'year';
@@ -36,6 +38,7 @@ export interface Task {
   originalEndDate: string | null; // Preserved first plannedEndDate (original DDL)
   priority: TaskPriority;
   status: TaskStatus;
+  completionStage?: CompletionStage | null;
   progress: number; // 0 - 100
   tags: string[];
   notes: string;
@@ -66,7 +69,7 @@ export interface ActivityNode {
   eventAt: string; // ISO 8601 actual event occurrence time
   createdAt: string;
   updatedAt: string;
-  systemType?: 'completed' | 'reopened';
+  systemType?: 'completed' | 'reopened' | 'received';
 }
 
 export interface ScheduleLog {
@@ -129,7 +132,7 @@ export interface TaskFilterState {
   tag: string | 'all';
   overdueOnly: boolean;
   unscheduledOnly: boolean;
-  completedFilter: 'all' | 'active' | 'completed';
+  completedFilter: 'all' | 'active' | 'completed' | 'pending_shipment' | 'finished';
   dateFrom: string;
   dateTo: string;
 }

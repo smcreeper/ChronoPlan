@@ -1,4 +1,4 @@
-import { DdlUrgency, ProjectStatus, TaskPriority, TaskStatus } from '../types/models';
+import { CompletionStage, DdlUrgency, ProjectStatus, Task, TaskPriority, TaskStatus } from '../types/models';
 
 export const APP_VERSION = '1.0.0';
 export const EXPORT_SCHEMA_VERSION = 1;
@@ -109,6 +109,41 @@ export const STATUS_META: Record<TaskStatus, StatusMeta> = {
 };
 
 export const STATUS_OPTIONS: TaskStatus[] = ['not_started', 'in_progress', 'paused', 'completed'];
+
+export const COMPLETION_STAGE_META: Record<
+  CompletionStage,
+  {
+    value: CompletionStage;
+    label: string;
+    textClass: string;
+    bgClass: string;
+    borderClass: string;
+  }
+> = {
+  pending_shipment: {
+    value: 'pending_shipment',
+    label: '待发货',
+    textClass: 'text-amber-700 dark:text-amber-300',
+    bgClass: 'bg-amber-50/90 dark:bg-amber-950/45',
+    borderClass: 'border-amber-200/90 dark:border-amber-800/70',
+  },
+  finished: {
+    value: 'finished',
+    label: '已结束',
+    textClass: 'text-emerald-700 dark:text-emerald-300',
+    bgClass: 'bg-emerald-50/90 dark:bg-emerald-950/45',
+    borderClass: 'border-emerald-200/90 dark:border-emerald-800/70',
+  },
+};
+
+export const COMPLETION_STAGE_OPTIONS: CompletionStage[] = ['pending_shipment', 'finished'];
+
+export function getTaskCompletionStage(
+  task: Pick<Task, 'status' | 'completionStage'>
+): CompletionStage | null {
+  if (task.status !== 'completed') return null;
+  return task.completionStage === 'finished' ? 'finished' : 'pending_shipment';
+}
 
 export const PROJECT_STATUS_META: Record<ProjectStatus, { label: string; textClass: string }> = {
   active: { label: '进行中', textClass: 'text-blue-700 dark:text-blue-300' },

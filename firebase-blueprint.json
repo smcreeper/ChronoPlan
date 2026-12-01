@@ -47,6 +47,7 @@
         "originalEndDate": { "type": "string", "maxLength": 10 },
         "priority": { "type": "string", "enum": ["P1", "P2", "P3", "P4"] },
         "status": { "type": "string", "enum": ["not_started", "in_progress", "paused", "completed"] },
+        "completionStage": { "type": "string", "enum": ["pending_shipment", "finished"] },
         "progress": { "type": "number" },
         "tags": { "type": "array" },
         "notes": { "type": "string", "maxLength": 4000 },
@@ -83,7 +84,7 @@
         "title": { "type": "string", "minLength": 1, "maxLength": 200 },
         "description": { "type": "string", "maxLength": 2000 },
         "eventAt": { "type": "string", "maxLength": 40 },
-        "systemType": { "type": "string", "enum": ["completed", "reopened"] },
+        "systemType": { "type": "string", "enum": ["completed", "reopened", "received"] },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },

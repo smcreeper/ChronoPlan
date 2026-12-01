@@ -12,9 +12,11 @@ import {
   X,
   ArrowRight,
   RotateCcw,
+  PackageCheck,
 } from 'lucide-react';
 import {
   addActivityNode,
+  confirmTaskReceived,
   db,
   deleteActivityNode,
   deleteProgressLog,
@@ -34,7 +36,14 @@ import {
   TaskPriority,
   TaskStatus,
 } from '../../types/models';
-import { PRIORITY_META, PRIORITY_OPTIONS, STATUS_META, STATUS_OPTIONS } from '../../utils/constants';
+import {
+  COMPLETION_STAGE_META,
+  getTaskCompletionStage,
+  PRIORITY_META,
+  PRIORITY_OPTIONS,
+  STATUS_META,
+  STATUS_OPTIONS,
+} from '../../utils/constants';
 import {
   computePlannedTimeProgress,
   countDeferrals,
@@ -101,6 +110,7 @@ export const TaskDetailSheet: React.FC<TaskDetailSheetProps> = ({
 
   const [activeTab, setActiveTab] = useState<DetailTab>('overview');
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [showReceiveConfirm, setShowReceiveConfirm] = useState(false);
   const [showDeferModal, setShowDeferModal] = useState(false);
 
   // Progress log form state
@@ -126,6 +136,7 @@ export const TaskDetailSheet: React.FC<TaskDetailSheetProps> = ({
   if (!taskId || !task) return null;
 
   const project = task.projectId ? projectMap.get(task.projectId) ?? null : null;
+  const completionStage = getTaskCompletionStage(task);
   const todayStr = toLocalDateString();
   const urgency = getDdlUrgency(task, todayStr);
   const plannedTimePct = computePlannedTimeProgress(
@@ -263,7 +274,7 @@ export const TaskDetailSheet: React.FC<TaskDetailSheetProps> = ({
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400 mb-1.5">
                   <PriorityLabel priority={task.priority} compact />
-                  <StatusLabel status={task.status} />
+                  <StatusLabel status={task.status} completionStage={task.completionStage} />
                   {project && (
                     <>
                       <span aria-hidden="true">·</span>
@@ -316,6 +327,17 @@ export const TaskDetailSheet: React.FC<TaskDetailSheetProps> = ({
                   </>
                 )}
               </button>
+
+              {completionStage === 'pending_shipment' && (
+                <button
+                  type="button"
+                  onClick={() => setShowReceiveConfirm(true)}
+                  className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-medium bg-amber-500 text-white hover:bg-amber-600 transition-colors"
+                >
+                  <PackageCheck className="w-3.5 h-3.5" />
+                  <span>确认已收货</span>
+                </button>
+              )}
 
               <button
                 type="button"
@@ -402,6 +424,22 @@ export const TaskDetailSheet: React.FC<TaskDetailSheetProps> = ({
             )}
             {activeTab === 'overview' && (
               <>
+                {completionStage === 'pending_shipment' && (
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/90 dark:bg-amber-950/35 px-3.5 py-2.5 text-xs">
+                    <span className="text-amber-800 dark:text-amber-200">
+                      当前任务处于「{COMPLETION_STAGE_META.pending_shipment.label}」节点，收货完成后请确认转为「{COMPLETION_STAGE_META.finished.label}」。
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowReceiveConfirm(true)}
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500 text-white font-medium hover:bg-amber-600 shrink-0 self-start sm:self-auto"
+                    >
+                      <PackageCheck className="w-3.5 h-3.5" />
+                      <span>确认已收货</span>
+                    </button>
+                  </div>
+                )}
+
                 {completePromptValue && task.status !== 'completed' && (
                   <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50 dark:bg-emerald-950/35 px-3.5 py-2.5 text-xs">
                     <span className="text-emerald-800 dark:text-emerald-200">
@@ -918,7 +956,7 @@ export const TaskDetailSheet: React.FC<TaskDetailSheetProps> = ({
                       <div key={node.id} className="relative">
                         <span
                           className={`absolute -left-[17px] top-1.5 w-2.5 h-2.5 rounded-full border-2 border-white dark:border-slate-900 ${
-                            node.systemType === 'completed'
+                            node.systemType === 'completed' || node.systemType === 'received'
                               ? 'bg-emerald-600'
                               : node.systemType === 'reopened'
                               ? 'bg-amber-500'
@@ -1039,6 +1077,18 @@ export const TaskDetailSheet: React.FC<TaskDetailSheetProps> = ({
         task={task}
         settings={settings}
         onClose={() => setShowDeferModal(false)}
+      />
+
+      <ConfirmDialog
+        open={showReceiveConfirm}
+        title="确认已收货并结束任务？"
+        description={`二次确认：确认「${task.title}」已收货后，将从「待发货」节点流转为「已结束」。`}
+        confirmLabel="确认已收货"
+        onConfirm={async () => {
+          await confirmTaskReceived(task.id);
+          setShowReceiveConfirm(false);
+        }}
+        onCancel={() => setShowReceiveConfirm(false)}
       />
 
       <ConfirmDialog
