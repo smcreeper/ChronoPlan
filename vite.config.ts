@@ -7,14 +7,17 @@ import {VitePWA} from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
   return {
+    base: '/ChronoPlan/',
     plugins: [
       react(),
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
+        base: '/ChronoPlan/',
+        scope: '/ChronoPlan/',
+        includeAssets: ['favicon.ico', 'icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
         manifest: {
-          id: '/',
+          id: '/ChronoPlan/',
           name: '时序 ChronoPlan - 个人项目管理与时间规划',
           short_name: '时序',
           description: '手机端优先的个人项目管理、时间轴甘特图与执行追踪应用，支持账号登录与跨设备实时云同步。',
@@ -22,23 +25,23 @@ export default defineConfig(() => {
           background_color: '#F8F9FA',
           display: 'standalone',
           orientation: 'portrait-primary',
-          start_url: '/',
-          scope: '/',
+          start_url: '/ChronoPlan/',
+          scope: '/ChronoPlan/',
           icons: [
             {
-              src: '/pwa-192x192.png',
+              src: '/ChronoPlan/pwa-192x192.png',
               sizes: '192x192',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/pwa-512x512.png',
+              src: '/ChronoPlan/pwa-512x512.png',
               sizes: '512x512',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/pwa-maskable-512x512.png',
+              src: '/ChronoPlan/pwa-maskable-512x512.png',
               sizes: '512x512',
               type: 'image/png',
               purpose: 'maskable',
